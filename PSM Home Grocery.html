@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>PSM Home Groceries Management</title>
+  <script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 0;
+      background: var(--bg); color: var(--fg); transition: 0.3s; }
+    :root { --bg: #f8f9fa; --fg: #212529; --card: #fff; }
+    .dark { --bg: #121212; --fg: #e9ecef; --card: #1e1e1e; }
+    header { background: #4CAF50; color: white; padding: 10px 20px;
+      display: flex; justify-content: space-between; align-items: center; }
+    h1 { margin: 0; }
+    button, select, input {
+      margin: 5px; padding: 8px; border-radius: 6px; border: 1px solid #ccc;
+    }
+    .container { padding: 20px; }
+    .card { background: var(--card); border-radius: 8px; padding: 15px;
+      margin-bottom: 15px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+    .accordion { cursor: pointer; font-weight: bold; }
+    .panel { display: none; padding-left: 15px; }
+    .item-row { display: flex; justify-content: space-between;
+      border-bottom: 1px solid #ccc; padding: 5px 0; }
+    .search-sort { display: flex; gap: 10px; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>PSM Home Groceries</h1>
+    <div>
+      <button onclick="toggleTheme()">🌙/☀️</button>
+      <button id="loginBtn">🔑 Login</button>
+      <button id="logoutBtn" style="display:none;">🚪 Logout</button>
+    </div>
+  </header>
+
+  <div class="container" id="appContent" style="display:none;">
+
+    <div class="card">
+      <h2>Add Grocery Item</h2>
+      <input id="name" placeholder="Item Name">
+      <input id="price" type="number" placeholder="Price">
+      <input id="date" type="date">
+      <input id="store" placeholder="Store">
+      <input id="qty" type="number" placeholder="Quantity">
+      <select id="unit">
+        <option>kg</option><option>grams</option>
+        <option>liters</option><option>pieces</option>
+      </select>
+      <select id="currency">
+        <option>USD</option><option>INR</option><option>EUR</option>
+      </select>
+      <button onclick="addItem()">➕ Add</button>
+    </div>
+
+
+    <div class="search-sort">
+      <input id="search" placeholder="Search item..." oninput="render()">
+      <select id="sort" onchange="render()">
+        <option value="">Sort By</option>
+        <option value="name">Name</option>
+        <option value="price">Price</option>
+        <option value="date">Date</option>
+      </select>
+    </div>
+
+
+    <div id="list"></div>
+  </div>
+
+  <script>
+    let groceries = JSON.parse(localStorage.getItem("groceries") || "[]");
+    let darkMode = false;
+
+    function save() {
+      localStorage.setItem("groceries", JSON.stringify(groceries));
+    }
+
+    function addItem() {
+      const item = {
+        id: Date.now(),
+        name: document.getElementById("name").value,
+        price: parseFloat(document.getElementById("price").value),
+        date: document.getElementById("date").value,
+        store: document.getElementById("store").value,
+        qty: parseFloat(document.getElementById("qty").value),
+        unit: document.getElementById("unit").value,
+        currency: document.getElementById("currency").value,
+        used: 0
+      };
+      groceries.push(item);
+      save();
+      render();
+    }
+
+    function deleteItem(id) {
+      groceries = groceries.filter(i => i.id !== id);
+      save();
+      render();
+    }
+
+    function useItem(id) {
+      const amt = prompt("Enter amount used:");
+      if (!amt) return;
+      const item = groceries.find(i => i.id === id);
+      item.used += parseFloat(amt);
+      if (item.used > item.qty) item.used = item.qty;
+      save();
+      render();
+    }
+
+    function toggleTheme() {
+      darkMode = !darkMode;
+      document.body.className = darkMode ? "dark" : "";
+    }
+
+    function render() {
+      const search = document.getElementById("search").value.toLowerCase();
+      const sortBy = document.getElementById("sort").value;
+
+      let filtered = groceries.filter(i => i.name.toLowerCase().includes(search));
+      if (sortBy) {
+        filtered.sort((a,b) => {
+          if (sortBy === "name") return a.name.localeCompare(b.name);
+          if (sortBy === "price") return a.price - b.price;
+          if (sortBy === "date") return new Date(a.date) - new Date(b.date);
+        });
+      }
+
+      const grouped = {};
+      filtered.forEach(i => {
+        if (!grouped[i.store]) grouped[i.store] = [];
+        grouped[i.store].push(i);
+      });
+
+      const listDiv = document.getElementById("list");
+      listDiv.innerHTML = "";
+      for (const store in grouped) {
+        const acc = document.createElement("div");
+        acc.className = "card";
+        const head = document.createElement("div");
+        head.className = "accordion";
+        head.textContent = store;
+        head.onclick = () => panel.style.display = 
+          panel.style.display === "block" ? "none" : "block";
+
+        const panel = document.createElement("div");
+        panel.className = "panel";
+
+        grouped[store].forEach(i => {
+          const row = document.createElement("div");
+          row.className = "item-row";
+          const remain = i.qty - i.used;
+          row.innerHTML = `
+            <span>🛒 ${i.name} - ${i.qty}${i.unit} (${i.currency} ${i.price})<br>
+            Bought: ${i.date} | Used: ${i.used}${i.unit} | Left: ${remain}${i.unit}</span>
+            <span>
+              <button onclick="useItem(${i.id})">Use</button>
+              <button onclick="deleteItem(${i.id})">❌</button>
+            </span>`;
+          panel.appendChild(row);
+        });
+
+        acc.appendChild(head);
+        acc.appendChild(panel);
+        listDiv.appendChild(acc);
+      }
+    }
+
+
+    const loginBtn = document.getElementById("loginBtn");
+    const logoutBtn = document.getElementById("logoutBtn");
+    const appContent = document.getElementById("appContent");
+
+    netlifyIdentity.on("init", user => {
+      if (user) showApp(user);
+    });
+
+    netlifyIdentity.on("login", user => {
+      showApp(user);
+      netlifyIdentity.close();
+    });
+
+    netlifyIdentity.on("logout", () => {
+      appContent.style.display = "none";
+      loginBtn.style.display = "inline-block";
+      logoutBtn.style.display = "none";
+    });
+
+    loginBtn.addEventListener("click", () => netlifyIdentity.open("login"));
+    logoutBtn.addEventListener("click", () => netlifyIdentity.logout());
+
+    function showApp(user) {
+      appContent.style.display = "block";
+      loginBtn.style.display = "none";
+      logoutBtn.style.display = "inline-block";
+      render();
+    }
+
+    netlifyIdentity.init();
+  </script>
+</body>
+</html>
